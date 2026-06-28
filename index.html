@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Smart Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Outfit:wght@400;600;700;800&family=Special+Elite&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #090d16; /* Deep void black */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-terminal {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        .font-receipt {
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        /* --- Cash Register Station --- */
+        .register-station {
+            background: radial-gradient(circle at 50% 50%, #1e293b 0%, #090d16 100%);
+            box-shadow: inset 0 0 40px rgba(0,0,0,0.9);
+            position: relative;
+        }
+
+        /* The Laser Window */
+        .scanner-window {
+            background-color: #020617;
+            border: 4px solid #475569;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.9), 0 5px 15px rgba(0,0,0,0.5);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* The Neon Laser Line */
+        .laser-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background-color: #ef4444; /* red-500 */
+            box-shadow: 0 0 15px #ef4444, 0 0 30px #ef4444;
+            opacity: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .scanning .laser-line {
+            animation: laserSweep 1.5s ease-in-out infinite;
+            opacity: 1;
+        }
+
+        @keyframes laserSweep {
+            0%, 100% { top: 5%; }
+            50% { top: 95%; }
+        }
+
+        /* Emojis floating on scanner */
+        .clothing-emoji {
+            font-size: 5rem;
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.6));
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* --- Thermal Receipt Printer Slot --- */
+        .receipt-slot {
+            height: 12px;
+            background-color: #020617; /* Black slit */
+            border-radius: 4px;
+            box-shadow: inset 0 4px 6px rgba(0,0,0,0.8);
+        }
+
+        /* The Paper Receipt */
+        .receipt-paper {
+            background-color: #f8fafc;
+            color: #1e293b;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 0 10px rgba(0,0,0,0.05);
+            border: 1px solid #cbd5e1;
+            border-bottom: none;
+            transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.6s;
+            transform-origin: center bottom;
+        }
+
+        /* Input highlight */
+        .input-glow:focus {
+            border-color: #0ea5e9;
+            box-shadow: 0 0 15px rgba(14, 165, 233, 0.3);
+        }
+
+        /* Error Shake */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            50% { transform: translateX(6px); }
+            75% { transform: translateX(-6px); }
+        }
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important;
+            background-color: #fef2f2 !important;
+        }
+
+        /* Equalizer Animation for Microphone */
+        .eq-bar {
+            width: 5px;
+            background-color: #ef4444; /* red-500 */
+            border-radius: 3px;
+            transform-origin: bottom;
+            transform: scaleY(0.2);
+            transition: transform 0.1s ease;
+        }
+        @keyframes eq-play {
+            0% { transform: scaleY(0.2); }
+            50% { transform: scaleY(1); }
+            100% { transform: scaleY(0.2); }
+        }
+        .is-scanning-voice .eq-bar { animation: eq-play 0.5s infinite; }
+        .is-scanning-voice .eq-bar:nth-child(1) { animation-duration: 0.4s; }
+        .is-scanning-voice .eq-bar:nth-child(2) { animation-duration: 0.7s; animation-delay: 0.1s; }
+        .is-scanning-voice .eq-bar:nth-child(3) { animation-duration: 0.5s; animation-delay: 0.2s; }
+        .is-scanning-voice .eq-bar:nth-child(4) { animation-duration: 0.6s; animation-delay: 0.1s; }
+
+        /* Confetti Stars */
+        .star {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #facc15; /* yellow-400 */
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0;
+        }
+        @keyframes burst {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+    </style>
+</head>
+<body class="p-0 sm:p-4 flex items-center justify-center">
+
+    <!-- Mobile Device Frame Container -->
+    <div class="w-full h-full sm:h-[95vh] sm:max-w-md bg-slate-950 sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative">
+        
+        <!-- Header -->
+        <header class="bg-slate-900 border-b border-slate-800 px-5 py-4 flex justify-between items-center shrink-0 z-30">
+            <div class="flex items-center gap-2.5 text-sky-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5zm1.6 8H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                <h1 class="font-display font-bold text-base sm:text-lg tracking-wider uppercase">Smart Scanner</h1>
+            </div>
+            <div class="bg-slate-800 border border-slate-700 text-sky-400 px-3 py-1 rounded-full text-xs font-bold font-terminal shadow-inner" id="progress-tracker">
+                ITEM 1/6
+            </div>
+        </header>
+
+        <!-- Upper Half: Scanner Station & Document (38%) -->
+        <section class="h-[38%] register-station flex flex-col justify-between p-4 pb-2 overflow-hidden shrink-0 z-10 border-b border-slate-900">
+            
+            <div class="flex-1 flex gap-4 items-center justify-between">
+                
+                <!-- The Barcode Scanner Window -->
+                <div id="scanner-window" class="scanner-window w-28 h-28 sm:w-32 sm:h-32 rounded-2xl flex items-center justify-center shrink-0 relative">
+                    <div class="laser-line"></div>
+                    <span id="target-emoji" class="clothing-emoji">👞</span>
+                    <!-- Hanging Price Tag Element -->
+                    <div id="price-tag" class="absolute bottom-2 bg-yellow-300 text-slate-900 font-extrabold px-2 py-0.5 rounded text-xs tracking-wider shadow-md transform rotate-12 border border-yellow-400 font-terminal flex items-center gap-1 z-20">
+                        <span class="w-1.5 h-1.5 bg-slate-900 rounded-full inline-block shrink-0"></span>
+                        <span id="price-tag-value">$39.00</span>
+                    </div>
+                </div>
+
+                <!-- The Thermal Printer Slot & Paper -->
+                <div class="flex-1 h-28 sm:h-32 flex items-end justify-center relative overflow-hidden">
+                    <div id="receipt-paper" class="receipt-paper w-full max-w-[160px] p-3 flex flex-col h-24 sm:h-28 font-receipt text-[8px] leading-tight">
+                        <!-- Receipt content injected dynamically -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Printer Slot Line -->
+            <div class="receipt-slot w-full max-w-[170px] ml-auto mr-3 shrink-0 z-20"></div>
+
+        </section>
+
+        <!-- Lower Half: Loudspeaker Prompt & Interface Controls -->
+        <section class="flex-1 bg-slate-950 p-4 sm:p-5 flex flex-col justify-between relative z-20">
+            
+            <!-- Intercom Output Panel -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between shadow-inner shrink-0 relative overflow-hidden">
+                <div class="absolute left-0 top-0 w-1 h-full bg-sky-500"></div>
+                
+                <div class="text-left flex-1 pr-4">
+                    <span class="text-[9px] font-terminal text-sky-400 uppercase tracking-widest block mb-0.5" id="hud-status-label">Register Query</span>
+                    <p id="hud-prompt" class="text-sm sm:text-base font-bold text-slate-100 leading-snug">
+                        "Welcome to the register. Please initiate shift."
+                    </p>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                    <!-- Equalizer visualizer -->
+                    <div id="speech-eq" class="flex items-end gap-0.5 h-6 w-8 text-sky-400">
+                        <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+                    </div>
+                    <!-- Repeat Button -->
+                    <button id="btn-replay" class="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center justify-center shrink-0 shadow active:scale-95 transition-transform" disabled>
+                        <svg class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Big Scan Trigger Panel -->
+            <div class="flex-1 flex flex-col justify-center items-center gap-3 py-4 w-full">
+                
+                <p id="instruction-hint" class="text-center text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+                    Hold to Scan & Speak Price
+                </p>
+
+                <div class="flex items-center justify-center gap-4 relative w-full">
+                    
+                    <!-- Keyboard Fallback Trigger (Left) -->
+                    <button id="btn-keyboard" class="w-12 h-12 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 flex items-center justify-center active:scale-95 transition-transform absolute left-0" title="Manual Override">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                    </button>
+
+                    <!-- Large Scanning Microphone Button -->
+                    <button id="btn-scan" class="w-24 h-24 bg-red-600 hover:bg-red-50 text-white rounded-full flex items-center justify-center shadow-lg border-4 border-white transition-all select-none disabled:opacity-50 touch-none btn-scan-active" disabled>
+                        <svg class="w-10 h-10" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clip-rule="evenodd"></path></svg>
+                    </button>
+
+                </div>
+
+                <!-- Fallback input form (Shows on mic block) -->
+                <div id="fallback-area" class="w-full max-w-sm hidden flex-col gap-2 relative z-30">
+                    <span class="text-[9px] text-yellow-500 uppercase tracking-widest font-bold font-terminal text-center">Microphone Override Console</span>
+                    <div class="flex gap-2">
+                        <input type="text" id="fallback-input" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-sky-500 shadow-inner font-bold" placeholder="Type price (e.g. 39.00 or thirty-nine)..." autocomplete="off">
+                        <button id="btn-submit-text" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-3 rounded-xl active:scale-95 transition-transform flex items-center justify-center">
+                            Check
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    </div>
+
+    <!-- Complete Overlay -->
+    <div id="end-overlay" class="fixed inset-0 bg-slate-950/95 z-[100] hidden flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+        <div class="text-center max-w-sm w-full">
+            <div class="text-7xl mb-6">🏆🏬</div>
+            <h2 class="font-display text-3xl font-bold text-sky-400 mb-2 tracking-widest uppercase">Registry Complete!</h2>
+            <p class="text-slate-400 mb-8 text-sm font-medium leading-relaxed">
+                Outstanding work! You successfully scanned all products from Unit 7, validated prices, and authenticated oral vocabulary transactions!
+            </p>
+            <button onclick="location.reload()" class="w-full font-display px-8 py-4 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xl rounded-2xl shadow-[0_0_20px_rgba(14,165,233,0.4)] transition-all active:scale-95 tracking-widest">
+                Start Next Shift
+            </button>
+        </div>
+    </div>
+
+    <!-- Particles Layer Container -->
+    <div id="particles-layer" class="pointer-events-none absolute inset-0 z-50"></div>
+
+    <!-- --- System Logic & Scripts --- -->
+    <script>
+        // Sourced from Unit 7 Lesson A (image_2adf7b.jpg Workbook Ex 3)
+        const levels = [
+            {
+                id: "shoes",
+                name: "Shoes",
+                emoji: "👞",
+                greeting: "How much are the shoes?",
+                priceText: "$39.00",
+                acceptedPatterns: ["39", "39.00", "thirty-nine", "thirty nine", "thirty-nine dollars", "thirty nine dollars"],
+                barcode: "||| | || ||||| |"
+            },
+            {
+                id: "dress",
+                name: "Dress",
+                emoji: "👗",
+                greeting: "How much is the dress?",
+                priceText: "$45.00",
+                acceptedPatterns: ["45", "45.00", "forty-five", "forty five", "forty-five dollars", "forty five dollars"],
+                barcode: "|||| | | ||| || |"
+            },
+            {
+                id: "socks",
+                name: "Socks",
+                emoji: "🧦",
+                greeting: "How much are the socks?",
+                priceText: "$10.99",
+                acceptedPatterns: ["10.99", "10 99", "ten ninety-nine", "ten ninety nine", "ten dollars and ninety-nine cents", "ten ninety-nine dollars"],
+                barcode: "|| | ||| | ||| ||"
+            },
+            {
+                id: "tshirt",
+                name: "T-shirt",
+                emoji: "👕",
+                greeting: "How much is the T-shirt?",
+                priceText: "$25.50",
+                acceptedPatterns: ["25.50", "25 50", "twenty-five fifty", "twenty five fifty", "twenty-five dollars and fifty cents"],
+                barcode: "| |||| | | ||| |"
+            },
+            {
+                id: "shirt",
+                name: "Shirt",
+                emoji: "👔",
+                greeting: "How much is the shirt?",
+                priceText: "$40.99",
+                acceptedPatterns: ["40.99", "40 99", "forty ninety-nine", "forty ninety nine", "forty dollars and ninety-nine cents"],
+                barcode: "||| || | || ||| |"
+            },
+            {
+                id: "pants",
+                name: "Pants",
+                emoji: "👖",
+                greeting: "How much are the pants?",
+                priceText: "$59.00",
+                acceptedPatterns: ["59", "59.00", "fifty-nine", "fifty nine", "fifty-nine dollars", "fifty nine dollars"],
+                barcode: "||| |||| | | || |"
+            }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+        let attempts = 0;
+        let isPlayerTurn = false;
+
+        // DOM Elements
+        const scannerWindow = document.getElementById('scanner-window');
+        const targetEmoji = document.getElementById('target-emoji');
+        const priceTagValue = document.getElementById('price-tag-value');
+        const receiptPaper = document.getElementById('receipt-paper');
+        const progressTracker = document.getElementById('progress-tracker');
+        const hudPrompt = document.getElementById('hud-prompt');
+        const hudStatusLabel = document.getElementById('hud-status-label');
+        const speechEq = document.getElementById('speech-eq');
+        const btnReplay = document.getElementById('btn-replay');
+        
+        const btnScan = document.getElementById('btn-scan');
+        const btnKeyboard = document.getElementById('btn-keyboard');
+        const fallbackArea = document.getElementById('fallback-area');
+        const fallbackInput = document.getElementById('fallback-input');
+        const btnSubmitText = document.getElementById('btn-submit-text');
+        
+        const particlesLayer = document.getElementById('particles-layer');
+        const endOverlay = document.getElementById('end-overlay');
+
+        // Web Audio Context & Safe Speech Synthesis setup
+        let audioCtx = null;
+        const synth = window.speechSynthesis || null;
+        let customerVoice = null;
+
+        // Speech Recognition Setup (Web Speech API)
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let hasMicAccess = true;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                scannerWindow.classList.add('scanning');
+                btnScan.classList.add('is-scanning-voice');
+                
+                hudStatusLabel.innerText = "Scanning Active";
+                hudPrompt.innerText = "Listening for product price response...";
+                hudPrompt.style.opacity = "0.6";
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                validateScannedValue(transcript);
+            };
+
+            recognition.onerror = (event) => {
+                console.warn("Speech Rec Error:", event.error);
+                btnScan.classList.remove('is-scanning-voice');
+                scannerWindow.classList.remove('scanning');
+                
+                if (event.error === 'not-allowed' || event.error === 'no-speech') {
+                    handleMicBlock();
+                } else {
+                    hudPrompt.innerText = "Transmission corrupted. Please speak again.";
+                    hudPrompt.style.opacity = "1";
+                }
+            };
+
+            recognition.onend = () => {
+                btnScan.classList.remove('is-scanning-voice');
+                scannerWindow.classList.remove('scanning');
+            };
+        } else {
+            hasMicAccess = false;
+        }
+
+        // --- Sound Synthesizers ---
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // Register Ching-Ching Sound
+        function playChingChing() {
+            initAudio();
+            const now = audioCtx.currentTime;
+            
+            // Register high chime bell clink
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1500, now);
+            osc.frequency.exponentialRampToValueAtTime(3000, now + 0.1);
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(0.4, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.4);
+
+            // Register drawer impact
+            setTimeout(() => {
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.type = 'triangle';
+                osc2.frequency.setValueAtTime(120, now + 0.05);
+                osc2.frequency.exponentialRampToValueAtTime(35, now + 0.25);
+                gain2.gain.setValueAtTime(0, now + 0.05);
+                gain2.gain.linearRampToValueAtTime(0.3, now + 0.07);
+                gain2.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                osc2.connect(gain2);
+                gain2.connect(audioCtx.destination);
+                osc2.start(now + 0.05);
+                osc2.stop(now + 0.25);
+            }, 60);
+        }
+
+        // Laser scan trigger beep
+        function playScanBeep() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1800, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.35, audioCtx.currentTime + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.08);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(155, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.25);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.35, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playWinSound() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C Major
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        // --- Core Loops ---
+
+        function initGame() {
+            // Setup voices
+            if (synth) {
+                const populateVoices = () => {
+                    const voices = synth.getVoices();
+                    customerVoice = voices.find(v => v.lang.startsWith('en-US') && v.name.includes('Google')) || voices.find(v => v.lang.startsWith('en'));
+                };
+                populateVoices();
+                if (speechSynthesis.onvoiceschanged !== undefined) {
+                    speechSynthesis.onvoiceschanged = populateVoices;
+                }
+            }
+
+            // Shuffle
+            levels.sort(() => Math.random() - 0.5);
+
+            // Bind Events
+            btnReplay.addEventListener('click', playCustomerPromptNonBlocking);
+            btnKeyboard.addEventListener('click', () => {
+                toggleKeyboard(fallbackArea.classList.contains('hidden'));
+            });
+
+            // Mic interaction
+            btnScan.addEventListener('pointerdown', startMic);
+            btnScan.addEventListener('pointerup', stopMic);
+            btnScan.addEventListener('pointerleave', stopMic);
+            btnScan.addEventListener('contextmenu', e => e.preventDefault());
+
+            btnSubmitText.addEventListener('click', () => {
+                validateScannedValue(fallbackInput.value);
+            });
+            fallbackInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') validateScannedValue(fallbackInput.value);
+            });
+        }
+
+        function loadLevel(index) {
+            if (index >= levels.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = levels[index];
+            isAnimating = false;
+            attempts = 0;
+            isPlayerTurn = false;
+
+            // HUD Reset
+            progressTracker.innerText = `ITEM ${index + 1}/${levels.length}`;
+            hudStatusLabel.innerText = "Register Query";
+            btnReplay.disabled = false;
+
+            // Set Emoji target and Price Tag
+            targetEmoji.innerText = data.emoji;
+            priceTagValue.innerText = data.priceText;
+
+            // Roll back receipt paper
+            receiptPaper.classList.remove('receipt-dispensed');
+
+            // Reset inputs
+            fallbackInput.value = '';
+            
+            // Enable Scan, disable pulse-glow
+            btnScan.disabled = false;
+            btnScan.className = 'w-24 h-24 bg-red-600 hover:bg-red-50 text-white rounded-full flex items-center justify-center shadow-lg border-4 border-white transition-all select-none touch-none';
+
+            // Show prompt immediately on screen (Never lock up)
+            hudPrompt.innerText = `"${data.greeting}"`;
+            hudPrompt.style.opacity = "1";
+
+            unlockRegisterActions();
+
+            // Play the customer voice asynchronously
+            playCustomerPromptNonBlocking();
+        }
+
+        function playCustomerPromptNonBlocking() {
+            initAudio();
+            if (synth) {
+                if (synth.speaking) synth.cancel();
+
+                const data = levels[currentIndex];
+                const utterance = new SpeechSynthesisUtterance(data.greeting);
+                if (customerVoice) utterance.voice = customerVoice;
+                utterance.rate = 1.0;
+
+                utterance.onstart = () => {
+                    speechEq.classList.add('is-playing');
+                };
+
+                utterance.onend = () => {
+                    speechEq.classList.remove('is-playing');
+                };
+
+                utterance.onerror = () => {
+                    speechEq.classList.remove('is-playing');
+                };
+
+                synth.speak(utterance);
+            }
+        }
+
+        function unlockRegisterActions() {
+            isPlayerTurn = true;
+            btnReplay.disabled = false;
+            
+            if (hasMicAccess) {
+                btnScan.disabled = false;
+                btnScan.classList.add('btn-scan-active');
+                instructionHint.innerText = "Hold & Scan: Speak price";
+            } else {
+                handleMicBlock();
+            }
+        }
+
+        function handleMicBlock() {
+            hasMicAccess = false;
+            instructionHint.innerText = "Microphone blocked. Use keyboard override.";
+            toggleKeyboard(true);
+        }
+
+        function toggleKeyboard(show) {
+            if (show) {
+                btnScan.classList.add('hidden');
+                fallbackArea.classList.remove('hidden');
+                fallbackArea.classList.add('flex');
+                fallbackInput.focus();
+            } else {
+                btnScan.classList.remove('hidden');
+                fallbackArea.classList.add('hidden');
+                fallbackArea.classList.remove('flex');
+            }
+        }
+
+        function startMic(e) {
+            if (e) e.preventDefault();
+            if (isAnimating || !isPlayerTurn) return;
+            
+            initAudio(); // Required to unlock sound on iOS
+
+            if (!SpeechRecognition) {
+                handleMicBlock();
+                return;
+            }
+            try { recognition.start(); } catch(err) {}
+        }
+
+        function stopMic(e) {
+            if (e) e.preventDefault();
+            if (!recognition) return;
+            try { recognition.stop(); } catch(err) {}
+        }
+
+        // --- Validation & Receipt Dispensing ---
+
+        function validateScannedValue(transcript) {
+            if (!isPlayerTurn || isAnimating) return;
+            
+            const data = levels[currentIndex];
+            const t = transcript.toLowerCase().replace(/[.,!$]/g, '').trim();
+
+            // Evaluate if text input contains acceptable price structures
+            const isMatch = data.acceptedPatterns.some(pattern => {
+                const cleanPattern = pattern.toLowerCase().replace(/[.,!$]/g, '').trim();
+                return t.includes(cleanPattern);
+            });
+
+            if (isMatch) {
+                handleSuccess(data);
+            } else {
+                handleError();
+            }
+        }
+
+        function handleSuccess(data) {
+            isAnimating = true;
+            isPlayerTurn = false;
+            btnScan.disabled = true;
+            btnScan.classList.remove('btn-scan-active');
+
+            playScanBeep();
+            
+            // Print receipt values dynamically
+            receiptPaper.innerHTML = `
+                <div class="text-center font-bold mb-1 tracking-wider">OFFICIAL REGISTER</div>
+                <div class="text-center font-bold mb-2">${data.barcode}</div>
+                <div class="flex justify-between font-bold mb-1 border-b border-slate-300 pb-1">
+                    <span>ITEM:</span>
+                    <span>${data.name.toUpperCase()}</span>
+                </div>
+                <div class="flex justify-between font-bold text-[10px] text-emerald-600 mt-1">
+                    <span>TOTAL:</span>
+                    <span>${data.priceText}</span>
+                </div>
+                <div class="text-center text-[6px] text-slate-400 mt-2">THANK YOU FOR SHOPPING!</div>
+            `;
+
+            // Trigger physical receipt slide transition
+            setTimeout(() => {
+                playChingChing();
+                createBurst();
+                
+                receiptPaper.classList.add('receipt-dispensed');
+                
+                hudStatusLabel.innerText = "Scan Successful";
+                hudPrompt.innerText = `Verified! The ${data.name} is indeed ${data.priceText}.`;
+
+                setTimeout(() => {
+                    currentIndex++;
+                    loadLevel(currentIndex);
+                }, 2800); // observe receipt before continuing
+
+            }, 400); // briefly capture scanner beam
+        }
+
+        function handleError() {
+            attempts++;
+            playErrorSound();
+
+            scannerWindow.classList.add('shake-error');
+            setTimeout(() => scannerWindow.classList.remove('shake-error'), 400);
+
+            if (!hasMicAccess) {
+                fallbackInput.classList.add('shake-error');
+                setTimeout(() => fallbackInput.classList.remove('shake-error'), 500);
+            }
+
+            hudStatusLabel.innerText = "Mismatch Error";
+            
+            const data = levels[currentIndex];
+            if (attempts >= 2) {
+                hudPrompt.innerHTML = `Mismatched price! Review Workbook Ex 3: The <span class="text-rose-400 font-bold">${data.name}</span> price is <span class="text-emerald-400 font-bold">${data.priceText}</span>.`;
+            } else {
+                hudPrompt.innerText = "Mismatched price! Please consult the case file.";
+            }
+        }
+
+        function createBurst() {
+            const rect = receiptPaper.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            for (let i = 0; i < 20; i++) {
+                const s = document.createElement('div');
+                s.className = 'star';
+                s.style.left = `${cx}px`;
+                s.style.top = `${cy}px`;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 40 + Math.random() * 80;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                s.style.setProperty('--tx', `${tx}px`);
+                s.style.setProperty('--ty', `${ty}px`);
+                
+                s.style.animation = `burst 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards`;
+                
+                particlesLayer.appendChild(s);
+                setTimeout(() => s.remove(), 600);
+            }
+        }
+
+        function showEndScreen() {
+            playWinSound();
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+            
+            setTimeout(() => {
+                document.getElementById('modal-content').classList.remove('scale-95');
+                document.getElementById('modal-content').classList.add('scale-100');
+            }, 50);
+        }
+
+        // Boot Setup
+        window.onload = () => {
+            const startBtn = document.createElement('button');
+            startBtn.className = "fixed inset-0 w-full h-full bg-slate-950 z-[100] flex flex-col items-center justify-center text-white font-display text-2xl tracking-widest";
+            startBtn.innerHTML = "<span class='mb-6 text-7xl bg-slate-800 rounded-full p-6 shadow-[0_0_30px_rgba(56,189,248,0.5)]'>🛒</span><span class='bg-sky-600 px-8 py-4 rounded-full shadow-lg'>START WORK SHIFT</span>";
+            startBtn.onclick = () => {
+                startBtn.remove();
+                initAudio();
+                if (synth) {
+                    let dummy = new SpeechSynthesisUtterance('');
+                    synth.speak(dummy);
+                }
+                initGame();
+                loadLevel(currentIndex);
+            };
+            document.body.appendChild(startBtn);
+        };
+
+    </script>
+</body>
+</html>
